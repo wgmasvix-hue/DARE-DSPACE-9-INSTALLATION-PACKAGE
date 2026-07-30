@@ -1,0 +1,10 @@
+{
+  // Add this theme's translation key overrides here, e.g.:
+  // "repository.title.prefix": "My Repository :: ",
+  //
+  // These are NOT merged into assets/i18n/en.json5 automatically at
+  // runtime — the build must run `npm run merge-i18n -- -s
+  // src/themes/institution/assets/i18n` first (the Dockerfile in this repo
+  // already does this). Skipping that step means these keys render as
+  // literal strings (e.g. "repository.title.prefix") instead of their text.
+}

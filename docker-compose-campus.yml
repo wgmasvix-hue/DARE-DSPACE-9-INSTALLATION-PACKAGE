@@ -1,8 +1,5 @@
 networks:
-  dspacenet:
-    ipam:
-      config:
-        - subnet: 172.24.0.0/16
+  dspacenet: {}
 
 services:
   dspace:
@@ -38,7 +35,10 @@ services:
       db__P__username: dspace
       db__P__password: '${POSTGRES_PASSWORD}'
       solr__P__server: http://dspacesolr:8983/solr
-      proxies__P__trusted__P__ipranges: '172.24.0'
+      # No fixed subnet is pinned any more (see the networks: block below),
+      # so this lists Docker's whole default auto-assign range rather than
+      # one specific /16.
+      proxies__P__trusted__P__ipranges: '172.17.0,172.18.0,172.19.0,172.20.0,172.21.0,172.22.0,172.23.0,172.24.0,172.25.0,172.26.0,172.27.0,172.28.0,172.29.0,172.30.0,172.31.0'
       LOGGING_CONFIG: /dspace/config/log4j2-container.xml
     stdin_open: true
     tty: true
