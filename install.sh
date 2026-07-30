@@ -74,9 +74,11 @@ fi
 # ── 3. Clone / update repo ────────────────────────────────────────────────────
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   info "Updating existing installation at $INSTALL_DIR..."
-  # config.yml is regenerated below — discard local edits so the pull
-  # cannot conflict on it. (.env is untracked and keeps its secrets.)
-  git -C "$INSTALL_DIR" checkout -- config.yml 2>/dev/null || true
+  # config.yml is regenerated below every run; docker-compose-campus.yml is
+  # fully repo-managed (never hand-edited in place) — discard local edits to
+  # both so a manual patch (e.g. a subnet fix) can never block a pull with a
+  # merge conflict. (.env is untracked and keeps its secrets.)
+  git -C "$INSTALL_DIR" checkout -- config.yml docker-compose-campus.yml 2>/dev/null || true
   git -C "$INSTALL_DIR" fetch origin "$BRANCH"
   git -C "$INSTALL_DIR" checkout "$BRANCH"
   git -C "$INSTALL_DIR" pull origin "$BRANCH"
