@@ -104,6 +104,13 @@ services:
     working_dir: /var/solr/data
     volumes:
       - solr_data:/var/solr/data
+    # The image runs as the unprivileged 'solr' user by default, but a
+    # freshly-mounted named volume at /var/solr/data is root-owned — the
+    # entrypoint needs root to create/copy the 6 cores into it (this was the
+    # actual root cause of the cores silently failing with "Permission
+    # denied" and Solr then serving its 404 page for every core query).
+    # Matches the official DSpace docker-compose.yml exactly.
+    user: root
     entrypoint:
       - /bin/bash
       - '-c'
@@ -121,7 +128,8 @@ services:
         cp -r /opt/solr/server/solr/configsets/qaevent/* qaevent
         precreate-core suggestion /opt/solr/server/solr/configsets/suggestion
         cp -r /opt/solr/server/solr/configsets/suggestion/* suggestion
-        exec solr -f
+        chown -R solr:solr /var/solr
+        runuser -u solr -- solr-foreground
 
   dspace-angular:
     image: dspace9-dspace-angular:latest
