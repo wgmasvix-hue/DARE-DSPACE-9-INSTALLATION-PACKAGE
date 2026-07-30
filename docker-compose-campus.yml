@@ -9,6 +9,8 @@ services:
     depends_on:
       dspacedb:
         condition: service_healthy
+      dspacesolr:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/server/api || exit 1"]
       interval: 30s
@@ -78,6 +80,17 @@ services:
     container_name: dspacesolr
     image: dspace/dspace-solr:dspace-9.3
     restart: unless-stopped
+    # Without this, dspace only waits for the container to *start*, not for
+    # the entrypoint below to actually finish creating all 6 cores — a real
+    # race condition seen on a loaded host, where dspace queried the
+    # 'search' core before it existed and crashed with a Solr 404/HTML
+    # response instead of retrying.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8983/solr/search/admin/ping || wget -qO- http://localhost:8983/solr/search/admin/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 120s
     networks:
       dspacenet:
         aliases:
