@@ -25,6 +25,11 @@ INSTALL_DIR="${INSTALL_DIR:-$HOME/dspace9}"
 # the defaults keep existing installations working unchanged.
 UI_PORT="${UI_PORT:-4000}"
 REST_PORT="${REST_PORT:-8080}"
+# The handle-server port — rarely needs changing, but on a host already
+# running another DSpace install it must differ too, or the "dspace"
+# container fails to start with a "port is already allocated" error even
+# after UI_PORT/REST_PORT are set correctly.
+HANDLE_PORT="${HANDLE_PORT:-8000}"
 DSPACE_NAME="${DSPACE_NAME:-DSpace 9 Institutional Repository}"
 
 # ── Colours ───────────────────────────────────────────────────────────────────
@@ -105,6 +110,7 @@ SERVER_IP=${SERVER_IP}
 POSTGRES_PASSWORD=${DB_PASSWORD}
 UI_PORT=${UI_PORT}
 REST_PORT=${REST_PORT}
+HANDLE_PORT=${HANDLE_PORT}
 DSPACE_NAME=${DSPACE_NAME}
 EOF
 chmod 600 .env

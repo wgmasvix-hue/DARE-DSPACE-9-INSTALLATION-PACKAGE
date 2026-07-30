@@ -25,7 +25,7 @@ services:
           - dspace-backend
     ports:
       - "0.0.0.0:${REST_PORT:-8080}:8080"
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${HANDLE_PORT:-8000}:8000"
     environment:
       dspace__P__dir: /dspace
       dspace__P__server__P__url: http://${SERVER_IP}:${REST_PORT:-8080}/server
