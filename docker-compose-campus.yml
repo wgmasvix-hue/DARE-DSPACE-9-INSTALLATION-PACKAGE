@@ -1,0 +1,150 @@
+networks:
+  dspacenet:
+    ipam:
+      config:
+        - subnet: 172.24.0.0/16
+
+services:
+  dspace:
+    container_name: dspace
+    image: dspace/dspace:dspace-9.3
+    restart: unless-stopped
+    depends_on:
+      dspacedb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/server/api || exit 1"]
+      interval: 30s
+      timeout: 10s
+      # DSpace's first boot runs database migrations then starts a Java
+      # (Spring Boot) app — commonly 3-5 minutes on modest hardware. The
+      # long start_period keeps failing checks as "starting" (not
+      # "unhealthy") so compose doesn't kill the deploy before it's up.
+      retries: 30
+      start_period: 360s
+    networks:
+      dspacenet:
+        aliases:
+          - dspace-backend
+    ports:
+      - "0.0.0.0:${REST_PORT:-8080}:8080"
+      - "127.0.0.1:8000:8000"
+    environment:
+      dspace__P__dir: /dspace
+      dspace__P__server__P__url: http://${SERVER_IP}:${REST_PORT:-8080}/server
+      dspace__P__ui__P__url: http://${SERVER_IP}:${UI_PORT:-4000}
+      dspace__P__name: '${DSPACE_NAME:-DSpace 9 Institutional Repository}'
+      db__P__url: 'jdbc:postgresql://dspacedb:5432/dspace'
+      db__P__username: dspace
+      db__P__password: '${POSTGRES_PASSWORD}'
+      solr__P__server: http://dspacesolr:8983/solr
+      proxies__P__trusted__P__ipranges: '172.24.0'
+      LOGGING_CONFIG: /dspace/config/log4j2-container.xml
+    stdin_open: true
+    tty: true
+    volumes:
+      - assetstore:/dspace/assetstore
+      - ./dspace/config/local.cfg:/dspace/config/local.cfg
+
+  dspacedb:
+    container_name: dspacedb
+    # DSpace does not yet publish a dspace-postgres-pgcrypto image tagged
+    # dspace-9.3 at the time this engine was written — plain postgres:16
+    # with pgcrypto created by an init script is the same approach already
+    # proven working for this DSpace 9 backend (see postgres-init/).
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dspace
+      POSTGRES_USER: dspace
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
+      PGDATA: /var/lib/postgresql/data/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dspace -d dspace"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      dspacenet:
+        aliases:
+          - dspacedb
+    stdin_open: true
+    tty: true
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+
+  dspacesolr:
+    container_name: dspacesolr
+    image: dspace/dspace-solr:dspace-9.3
+    restart: unless-stopped
+    networks:
+      dspacenet:
+        aliases:
+          - dspacesolr
+    stdin_open: true
+    tty: true
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    working_dir: /var/solr/data
+    volumes:
+      - solr_data:/var/solr/data
+    entrypoint:
+      - /bin/bash
+      - '-c'
+      - |
+        init-var-solr
+        precreate-core authority /opt/solr/server/solr/configsets/authority
+        cp -r /opt/solr/server/solr/configsets/authority/* authority
+        precreate-core oai /opt/solr/server/solr/configsets/oai
+        cp -r /opt/solr/server/solr/configsets/oai/* oai
+        precreate-core search /opt/solr/server/solr/configsets/search
+        cp -r /opt/solr/server/solr/configsets/search/* search
+        precreate-core statistics /opt/solr/server/solr/configsets/statistics
+        cp -r /opt/solr/server/solr/configsets/statistics/* statistics
+        precreate-core qaevent /opt/solr/server/solr/configsets/qaevent
+        cp -r /opt/solr/server/solr/configsets/qaevent/* qaevent
+        precreate-core suggestion /opt/solr/server/solr/configsets/suggestion
+        cp -r /opt/solr/server/solr/configsets/suggestion/* suggestion
+        exec solr -f
+
+  dspace-angular:
+    image: dspace9-dspace-angular:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.angular
+    container_name: dspace-angular
+    restart: unless-stopped
+    environment:
+      DSPACE_UI_SSL: "false"
+      DSPACE_UI_HOST: "0.0.0.0"
+      DSPACE_UI_PORT: "4000"
+      DSPACE_UI_NAMESPACE: "/"
+      DSPACE_REST_SSL: "false"
+      DSPACE_REST_HOST: "${SERVER_IP}"
+      DSPACE_REST_PORT: "${REST_PORT:-8080}"
+      DSPACE_REST_NAMESPACE: "/server"
+    extra_hosts:
+      - "${SERVER_IP}:host-gateway"
+    volumes:
+      - ./config.yml:/app/config/config.yml:ro
+      - ./assets/logo.png:/app/dist/browser/themes/dspace/assets/images/dspace-logo.png:ro
+      - ./assets/logo.png:/app/dist/browser/assets/images/dspace-logo.png:ro
+      - ./assets/favicon.png:/app/dist/browser/favicon.ico:ro
+      # Institutional colour theme — runtime-mounted so colour changes apply
+      # with a container restart, no image rebuild (see Dockerfile.angular).
+      - ./assets/theme.css:/app/dist/browser/assets/chengetai-theme.css:ro
+    ports:
+      - "0.0.0.0:${UI_PORT:-4000}:4000"
+    depends_on:
+      dspace:
+        condition: service_healthy
+    networks:
+      - dspacenet
+
+volumes:
+  assetstore:
+  pgdata:
+  solr_data:
