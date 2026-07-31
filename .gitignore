@@ -1,3 +1,5 @@
 .env
-config.yml
+dspace-config/
+angular-config/
+Caddyfile
 *.bak

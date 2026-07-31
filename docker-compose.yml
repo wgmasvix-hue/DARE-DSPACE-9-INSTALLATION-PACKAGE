@@ -1,15 +1,20 @@
+# Generic DSpace 9 deployment stack — no institution-specific values here.
+# Everything institution-specific comes from .env (see .env.example) and the
+# rendered config/ files (see scripts/generate-config.sh). No container_name:
+# is set anywhere, so multiple institutions can run on the same Docker host
+# under different COMPOSE_PROJECT_NAME values without name collisions.
+
 networks:
   dspacenet: {}
 
 services:
   dspace:
-    container_name: dspace
-    image: dspace/dspace:dspace-9.3
+    image: dspace/dspace:${DSPACE_VER:-dspace-9.3}
     restart: unless-stopped
     depends_on:
-      dspacedb:
+      postgres:
         condition: service_healthy
-      dspacesolr:
+      solr:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/server/api || exit 1"]
@@ -30,13 +35,13 @@ services:
       - "127.0.0.1:${HANDLE_PORT:-8000}:8000"
     environment:
       dspace__P__dir: /dspace
-      dspace__P__server__P__url: http://${SERVER_IP}:${REST_PORT:-8080}/server
-      dspace__P__ui__P__url: http://${SERVER_IP}:${UI_PORT:-4000}
-      dspace__P__name: '${DSPACE_NAME:-DSpace 9 Institutional Repository}'
-      db__P__url: 'jdbc:postgresql://dspacedb:5432/dspace'
-      db__P__username: dspace
+      dspace__P__server__P__url: ${REST_URL}
+      dspace__P__ui__P__url: ${UI_URL}
+      dspace__P__name: '${DSPACE_NAME}'
+      db__P__url: 'jdbc:postgresql://postgres:5432/${POSTGRES_DB:-dspace}'
+      db__P__username: ${POSTGRES_USER:-dspace}
       db__P__password: '${POSTGRES_PASSWORD}'
-      solr__P__server: http://dspacesolr:8983/solr
+      solr__P__server: http://solr:8983/solr
       # No fixed subnet is pinned any more (see the networks: block below),
       # so this lists Docker's whole default auto-assign range rather than
       # one specific /16.
@@ -46,10 +51,9 @@ services:
     tty: true
     volumes:
       - assetstore:/dspace/assetstore
-      - ./dspace/config/local.cfg:/dspace/config/local.cfg
+      - ./dspace-config/local.cfg:/dspace/config/local.cfg
 
-  dspacedb:
-    container_name: dspacedb
+  postgres:
     # DSpace does not yet publish a dspace-postgres-pgcrypto image tagged
     # dspace-9.3 at the time this engine was written — plain postgres:16
     # with pgcrypto created by an init script is the same approach already
@@ -57,18 +61,19 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: dspace
-      POSTGRES_USER: dspace
+      POSTGRES_DB: ${POSTGRES_DB:-dspace}
+      POSTGRES_USER: ${POSTGRES_USER:-dspace}
       POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
       PGDATA: /var/lib/postgresql/data/pgdata
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dspace -d dspace"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dspace} -d ${POSTGRES_DB:-dspace}"]
       interval: 10s
       timeout: 5s
       retries: 20
     networks:
       dspacenet:
         aliases:
+          - postgres
           - dspacedb
     stdin_open: true
     tty: true
@@ -76,9 +81,8 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
 
-  dspacesolr:
-    container_name: dspacesolr
-    image: dspace/dspace-solr:dspace-9.3
+  solr:
+    image: dspace/dspace-solr:${DSPACE_VER:-dspace-9.3}
     restart: unless-stopped
     # Without this, dspace only waits for the container to *start*, not for
     # the entrypoint below to actually finish creating all 6 cores — a real
@@ -94,6 +98,7 @@ services:
     networks:
       dspacenet:
         aliases:
+          - solr
           - dspacesolr
     stdin_open: true
     tty: true
@@ -131,32 +136,35 @@ services:
         chown -R solr:solr /var/solr
         runuser -u solr -- solr-foreground
 
-  dspace-angular:
-    image: dspace9-dspace-angular:latest
+  angular:
+    image: ${COMPOSE_PROJECT_NAME:-dspace9}-angular:latest
     build:
       context: .
       dockerfile: Dockerfile.angular
-    container_name: dspace-angular
     restart: unless-stopped
     environment:
+      # Always the bind address inside the container — NOT the public
+      # host/domain (that distinction cost real debugging time in this
+      # fleet before: DSPACE_UI_HOST binds a network interface, it is not
+      # where the app is reachable from).
       DSPACE_UI_SSL: "false"
       DSPACE_UI_HOST: "0.0.0.0"
       DSPACE_UI_PORT: "4000"
       DSPACE_UI_NAMESPACE: "/"
-      DSPACE_REST_SSL: "false"
-      DSPACE_REST_HOST: "${SERVER_IP}"
-      DSPACE_REST_PORT: "${REST_PORT:-8080}"
+      DSPACE_REST_SSL: "${REST_SSL}"
+      DSPACE_REST_HOST: "${REST_HOST}"
+      DSPACE_REST_PORT: "${REST_PORT_PUBLIC}"
       DSPACE_REST_NAMESPACE: "/server"
     extra_hosts:
-      - "${SERVER_IP}:host-gateway"
+      - "${REST_HOST}:host-gateway"
     volumes:
-      - ./config.yml:/app/config/config.yml:ro
-      - ./assets/logo.png:/app/dist/browser/themes/dspace/assets/images/dspace-logo.png:ro
-      - ./assets/logo.png:/app/dist/browser/assets/images/dspace-logo.png:ro
-      - ./assets/favicon.png:/app/dist/browser/favicon.ico:ro
+      - ./angular-config/config.yml:/app/config/config.yml:ro
+      - ${BRANDING_DIR:-./branding/default}/logo.png:/app/dist/browser/themes/dspace/assets/images/dspace-logo.png:ro
+      - ${BRANDING_DIR:-./branding/default}/logo.png:/app/dist/browser/assets/images/dspace-logo.png:ro
+      - ${BRANDING_DIR:-./branding/default}/favicon.png:/app/dist/browser/favicon.ico:ro
       # Institutional colour theme — runtime-mounted so colour changes apply
       # with a container restart, no image rebuild (see Dockerfile.angular).
-      - ./assets/theme.css:/app/dist/browser/assets/chengetai-theme.css:ro
+      - ${BRANDING_DIR:-./branding/default}/theme.css:/app/dist/browser/assets/chengetai-theme.css:ro
     ports:
       - "0.0.0.0:${UI_PORT:-4000}:4000"
     depends_on:

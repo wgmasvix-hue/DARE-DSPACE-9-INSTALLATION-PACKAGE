@@ -1,23 +1,22 @@
-# NOTE: verify this base tag exists before the first real build — this repo
-# was authored in a sandbox with no Docker Hub access (see README). DSpace's
-# published dist images generally follow the pattern
-# dspace/dspace-angular:dspace-<major>_x-dist or dspace-<major>.<minor>-dist.
-# If dspace-9.3-dist doesn't resolve, try dspace-9_x-dist instead.
+# Confirmed working on a real build (2026-07-30): this tag resolves fine.
 FROM dspace/dspace-angular:dspace-9.3-dist
 
-# ── Institutional branding overlay ─────────────────────────────────────────
-# Replace the default DSpace navbar logo/favicon. The dist image serves
-# assets from /app/dist/browser/. Real PNGs only — browsers refuse SVG bytes
-# served under a .png/.ico name.
-COPY assets/logo.png    /app/dist/browser/themes/dspace/assets/images/dspace-logo.png
-COPY assets/logo.png    /app/dist/browser/assets/images/dspace-logo.png
-COPY assets/favicon.png /app/dist/browser/favicon.ico
+# ── Institutional branding overlay (baseline, baked in) ────────────────────
+# Replace the default DSpace navbar logo/favicon with whatever's in
+# branding/default/ at build time. This is just the baseline shipped in the
+# image — docker-compose.yml separately bind-mounts the actual
+# ${BRANDING_DIR} (default or institution-specific) over these same paths at
+# runtime, so switching an institution's branding never requires a rebuild.
+# The dist image serves assets from /app/dist/browser/. Real PNGs only —
+# browsers refuse SVG bytes served under a .png/.ico name.
+COPY branding/default/logo.png    /app/dist/browser/themes/dspace/assets/images/dspace-logo.png
+COPY branding/default/logo.png    /app/dist/browser/assets/images/dspace-logo.png
+COPY branding/default/favicon.png /app/dist/browser/favicon.ico
 
-# Institutional colour theme (ChengetAi) — ship the stylesheet and inject it
-# into the SSR shell so every page loads it AFTER the compiled styles
-# (institution colours win). Empty by default; `chengetai brand --primary
-# ... --apply` fills it in. Also bind-mounted at runtime by the campus stack,
+# Institutional colour theme — ship the stylesheet and inject it into the
+# SSR shell so every page loads it AFTER the compiled styles (institution
+# colours win). Empty by default. Also bind-mounted at runtime (see above),
 # so colour-only changes don't need an image rebuild.
-COPY assets/theme.css /app/dist/browser/assets/chengetai-theme.css
+COPY branding/default/theme.css /app/dist/browser/assets/chengetai-theme.css
 RUN sed -i 's#</head>#<link rel="stylesheet" href="/assets/chengetai-theme.css"></head>#' \
     /app/dist/browser/index.html
