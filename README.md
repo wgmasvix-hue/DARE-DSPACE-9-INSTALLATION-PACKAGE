@@ -120,6 +120,18 @@ it's bind-mounted into the frontend container at runtime. Setting
 `theme.css` automatically instead, as long as `BRANDING_DIR` is left at its
 default.
 
+`branding/dare-digital-library/` is a ready-made theme (teal `#0e6e8c` /
+gold `#d9a62e`, hand-written `theme.css` — not the auto-generated stub) for
+Dare Digital Library. Point `.env`'s `BRANDING_DIR` at it and restart the
+`angular` service:
+
+```bash
+# in .env:
+BRANDING_DIR=./branding/dare-digital-library
+
+docker compose up -d angular
+```
+
 ## Seeding communities
 
 `data/communities.csv` ships a small, generic starter structure (columns:
