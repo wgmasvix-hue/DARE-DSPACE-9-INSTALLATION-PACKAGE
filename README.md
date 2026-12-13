@@ -123,4 +123,4 @@ The supplied Compose file publishes the DSpace REST and UI ports on all host int
 
 ## License
 
-See the repository's [LICENSE](LICENSE) file for the applicable terms.
+A `LICENSE` file is not currently present in this repository. The project owner should select and add an explicit open-source license before inviting reuse or external contributions.
